@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus Winch</title>
+<style>
+  :root { color-scheme: dark; --bg: #0f1923; --panel: #172532; --line: #2a3d4f; --text: #e6eef5; --dim: #8aa0b3;
+          --accent: #2699d0; --ok: #3fb950; --bad: #f85149; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  main { display: grid; gap: 10px; padding: 10px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+  button, select, input { font: inherit; color: var(--text); background: #1f3142; border: 1px solid var(--line);
+                          border-radius: 6px; padding: 8px 10px; width: 100%; }
+  button { cursor: pointer; background: var(--accent); border-color: var(--accent); margin-top: 10px; }
+  .stat { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+  .stat span:nth-child(odd) { color: var(--dim); }
+  label { display: block; color: var(--dim); margin: 8px 0 4px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); margin-right: 6px; }
+  .dot.on { background: var(--ok); }
+  .err { color: var(--bad); margin-top: 8px; }
+  p.note { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h2>Status</h2>
+    <div class="stat">
+      <span>Winch</span><span><i class="dot" id="winchDot"></i><b id="winchStatus">-</b></span>
+      <span>Rope out</span><span id="rope">-</span>
+      <span>Delivery</span><span id="sequence">-</span>
+      <span>Rangefinder</span><span id="rf">-</span>
+      <span>Nexus</span><span><i class="dot" id="nexusDot"></i><span id="nexus">-</span></span>
+      <span>Vehicle</span><span id="vehicle">-</span>
+      <span>Serial</span><span id="device">-</span>
+      <span>MAVLink</span><span id="endpoint">-</span>
+      <span>Version</span><span id="version">-</span>
+    </div>
+    <div class="err" id="error"></div>
+    <p class="note">Winch commands are sent from the Winch panel in Nexus. This page is for setup and checks.</p>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <label for="serial_device">Winch serial port</label>
+    <select id="serial_device"></select>
+    <label for="failsafe_action">If Nexus is lost during a manual move</label>
+    <select id="failsafe_action">
+      <option value="0">Do nothing</option>
+      <option value="1">Stop the winch</option>
+      <option value="2">Raise fully</option>
+    </select>
+    <label for="failsafe_timeout">Seconds without Nexus before acting</label>
+    <input id="failsafe_timeout" type="number" min="1" max="60" step="0.5">
+    <label for="telemetry_hz">Telemetry to Nexus (per second)</label>
+    <input id="telemetry_hz" type="number" min="1" max="10">
+    <label for="rf_orientation">Rangefinder orientation (25 = down)</label>
+    <input id="rf_orientation" type="number" min="0" max="100">
+    <button id="save">Save and restart</button>
+    <div class="err" id="saveError"></div>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let loaded = false;
+
+  function fillSettings(s, devices) {
+    const sel = $("serial_device");
+    sel.innerHTML = "";
+    const auto = new Option("Automatic (first USB serial adapter)", "");
+    sel.add(auto);
+    for (const d of devices) sel.add(new Option(d, d));
+    if (s.serial_device && !devices.includes(s.serial_device)) sel.add(new Option(s.serial_device + " (not found)", s.serial_device));
+    sel.value = s.serial_device;
+    for (const k of ["failsafe_action", "failsafe_timeout", "telemetry_hz", "rf_orientation"]) $(k).value = s[k];
+  }
+
+  async function refresh() {
+    try {
+      const s = await (await fetch("status")).json();
+      $("winchDot").className = "dot" + (s.winch_connected ? " on" : "");
+      $("winchStatus").textContent = s.winch_status;
+      $("rope").textContent = s.winch_connected ? s.rope_length.toFixed(2) + " m" : "-";
+      $("sequence").textContent = s.sequence;
+      $("rf").textContent = s.rangefinder === null ? "No reading" : s.rangefinder.toFixed(2) + " m";
+      $("nexusDot").className = "dot" + (s.nexus_connected ? " on" : "");
+      $("nexus").textContent = s.nexus_connected ? "Connected" : "Not connected";
+      $("vehicle").textContent = s.vehicle_sysid === null ? "Waiting for autopilot" : "System " + s.vehicle_sysid;
+      $("device").textContent = s.serial_device || "-";
+      $("endpoint").textContent = "UDP " + s.settings.mavlink_port + " (" + s.mavlink_endpoint + ")";
+      $("version").textContent = s.version;
+      $("error").textContent = s.error;
+      if (!loaded) { fillSettings(s.settings, s.serial_devices); loaded = true; }
+    } catch (e) {
+      $("error").textContent = "Extension not responding";
+    }
+  }
+
+  $("save").onclick = async () => {
+    const body = {
+      serial_device: $("serial_device").value,
+      failsafe_action: Number($("failsafe_action").value),
+      failsafe_timeout: Number($("failsafe_timeout").value),
+      telemetry_hz: Number($("telemetry_hz").value),
+      rf_orientation: Number($("rf_orientation").value),
+    };
+    const r = await fetch("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    $("saveError").textContent = r.ok ? "Saved. Restarting..." : j.error;
+    if (r.ok) { loaded = false; setTimeout(refresh, 4000); }
+  };
+
+  refresh();
+  setInterval(refresh, 1000);
+</script>
+</body>
+</html>
