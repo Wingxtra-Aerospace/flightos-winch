@@ -21,7 +21,7 @@ What runs here, on the aircraft:
    - Name: `Nexus Winch`
    - Docker image: `ghcr.io/wingxtra-aerospace/flightos-winch`, tag: the release version (e.g. `0.1.0`)
    - Permissions: the `permissions` label in the `Dockerfile`
-3. Open the extension page (port 8081), pick the winch serial port if it isn't the first USB adapter, save.
+3. Open the extension page (port 8082), pick the winch serial port and save. Nothing is opened until you do, so the bridge can never grab the flight controller's USB port.
 4. The extension adds a **Nexus Winch** MAVLink endpoint (UDP 14573) to the autopilot router by itself.
 5. In Nexus, the Winch button shows the serial winch controls once the status page says Nexus is connected.
 
@@ -31,7 +31,7 @@ The rangefinder must be a downward `DISTANCE_SENSOR` from the autopilot (orienta
 
 | Setting | Default | |
 |---|---|---|
-| Winch serial port | first USB serial adapter | `/dev/serial/by-id/...` names stay the same across reboots |
+| Winch serial port | none (must be picked) | `/dev/serial/by-id/...` names stay the same across reboots |
 | If Nexus is lost during a manual move | Stop the winch | or raise fully, or do nothing |
 | Seconds without Nexus before acting | 5 | |
 | Telemetry to Nexus | 5 per second | the winch sends 10 |

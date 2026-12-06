@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 import winch_bridge
 
 DATA_DIR = Path(os.environ.get("WINCH_DATA_DIR", "/data"))
-WEB_PORT = int(os.environ.get("WINCH_WEB_PORT", "8081"))
+WEB_PORT = int(os.environ.get("WINCH_WEB_PORT", "8082"))
 VERSION = os.environ.get("WINCH_EXTENSION_VERSION", "dev")
 SETTINGS_FILE = DATA_DIR / "settings.json"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -118,9 +118,10 @@ class App:
     def run_bridge(self) -> None:
         # Keep trying: the winch adapter may be plugged in after boot, or unplugged in flight and back
         while True:
-            device = self.settings["serial_device"] or next(iter(serial_devices()), "")
+            # Never guess: the first USB serial device is often the flight controller itself
+            device = self.settings["serial_device"]
             if not device:
-                self.error = "No serial device found. Plug in the winch adapter or pick a device."
+                self.error = "No winch serial port selected. Pick it in the settings below."
                 time.sleep(3)
                 continue
             try:
